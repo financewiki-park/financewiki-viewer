@@ -64,11 +64,16 @@ function renderPlainInline(value, { autoLink = true } = {}) {
 }
 
 export function renderInline(source) {
-  const pattern = /(`+)([\s\S]*?)\1|!\[([^\]]*)\]\(([^)]+)\)|\[([^\]]+)\]\(([^)]+)\)|\[\[([^\]]+)\]\]/g;
+  const pattern = /<!--[\s\S]*?-->|(`+)([\s\S]*?)\1|!\[([^\]]*)\]\(([^)]+)\)|\[([^\]]+)\]\(([^)]+)\)|\[\[([^\]]+)\]\]/g;
   let output = "";
   let cursor = 0;
   for (const match of source.matchAll(pattern)) {
     output += renderPlainInline(source.slice(cursor, match.index));
+    if (match[0].startsWith("<!--")) {
+      // Comments are non-rendering metadata, not trusted HTML.
+      cursor = match.index + match[0].length;
+      continue;
+    }
     if (match[1]) {
       output += `<code>${escapeHtml(match[2])}</code>`;
     } else if (match[3] !== undefined) {
@@ -251,6 +256,24 @@ function renderBlocks(markdown, usedIds) {
       continue;
     }
 
+    // Consume standalone HTML comment blocks before block parsing.
+    // Fenced code was handled above; inline code is handled by renderInline.
+    if (/^\s*<!--/.test(line)) {
+      let end = index;
+      while (end < lines.length && !lines[end].includes("-->")) end += 1;
+      if (end < lines.length) {
+        const closingLine = lines[end];
+        const rest = closingLine.slice(closingLine.indexOf("-->") + 3);
+        if (rest.trim()) {
+          lines.splice(index, end - index + 1, rest.trimStart());
+        } else {
+          index = end + 1;
+        }
+        continue;
+      }
+      // Malformed unclosed comments remain escaped, never swallowing content.
+    }
+
     const heading = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
     if (heading) {
       const level = heading[1].length;
@@ -267,14 +290,21 @@ function renderBlocks(markdown, usedIds) {
     }
 
     if (line.includes("|") && index + 1 < lines.length && isTableDivider(lines[index + 1])) {
-      const headers = tableCells(line);
-      const alignments = tableAlignments(lines[index + 1]);
+      let headers = tableCells(line);
+      let alignments = tableAlignments(lines[index + 1]);
       index += 2;
       const rows = [];
       while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
         rows.push(tableCells(lines[index++]));
       }
-      output.push(`<div class="table-scroll"><table><thead><tr>${headers.map((cell, cellIndex) => `<th${alignClass(alignments[cellIndex])}>${renderInline(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${headers.map((_, cellIndex) => `<td${alignClass(alignments[cellIndex])}>${renderInline(row[cellIndex] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      // Project only the exact legacy journal table schema.
+      if (headers.join("|") === "ID|항목|분류|금액(원)|결제수단") {
+        headers = [headers[1], headers[3]];
+        alignments = [alignments[1], alignments[3]];
+        for (let i = 0; i < rows.length; i += 1) rows[i] = [rows[i][1], rows[i][3]];
+      }
+      const compactExpense = headers.join("|") === "항목|금액(원)";
+      output.push(`<div class="table-scroll${compactExpense ? " expense-table" : ""}"><table><thead><tr>${headers.map((cell, cellIndex) => `<th${alignClass(alignments[cellIndex])}>${renderInline(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${headers.map((_, cellIndex) => `<td${alignClass(alignments[cellIndex])}>${renderInline(row[cellIndex] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
       continue;
     }
 
@@ -298,7 +328,7 @@ function renderBlocks(markdown, usedIds) {
     index += 1;
     while (index < lines.length && lines[index].trim()) {
       const next = lines[index];
-      if (/^(?:#{1,6})\s+/.test(next) || /^\s*```/.test(next) || /^\s*>/.test(next) || parseListItem(next)) break;
+      if (/^(?:#{1,6})\s+/.test(next) || /^\s*```/.test(next) || /^\s*>/.test(next) || parseListItem(next) || (/^\s*<!--/.test(next) && lines.slice(index).some((part) => part.includes('-->')))) break;
       if (next.includes("|") && index + 1 < lines.length && isTableDivider(lines[index + 1])) break;
       paragraph.push(next.trim());
       index += 1;

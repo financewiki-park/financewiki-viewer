@@ -21,3 +21,7 @@ node --test tests/*.test.mjs
 ```
 
 GitHub Pages는 `.github/workflows/deploy-iphone-viewer.yml`이 `main` 변경 시 자동 배포합니다. 오직 공개 shell을 호스팅하며 데이터는 비공개 GitHub Contents API로 필요할 때 읽습니다.
+
+## Markdown 표시
+
+HTML 주석은 본문에서 렌더링하지 않으며 코드 예시의 주석은 안전하게 escape하여 표시합니다. 일일 저널의 항목·금액 표는 모바일 폭에 맞춰 표시하고, 구형 저널 거래표의 내부 ID·분류·결제수단 열은 표시용으로만 제외합니다. 원문과 GitHub 거래 장부는 변경하지 않습니다. 배포 전 Markdown 및 기존 뷰어 회귀 테스트를 실행합니다.
