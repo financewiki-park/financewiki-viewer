@@ -39,3 +39,21 @@ test("compact and unrelated tables keep their intended columns", () => {
   assert.match(b, /sample-id/);
   assert.doesNotMatch(b, /expense-table/);
 });
+
+test("daily ledger alias pipes do not shift amount or transaction count", () => {
+  const html = renderMarkdown("| 날짜 | 확인 거래 수 | 순지출(원) |\n|---|---:|---:|\n| [[journal/daily/2026/12/2026-12-05.md|2026-12-05]] | 5 | 230,780 |");
+  assert.match(html, /daily-expense-table/);
+  assert.match(html, /data-wiki-target="journal\/daily\/2026\/12\/2026-12-05.md">2026-12-05<\/a>/);
+  assert.match(html, /<td class="align-right">5<\/td><td class="align-right">230,780<\/td>/);
+  assert.doesNotMatch(html, /\[\[/);
+});
+test("new ledger date links retain all three columns", () => {
+  const html = renderMarkdown("| 날짜 | 건수 | 지출(원) |\n|---|---:|---:|\n| [12월5일](/journal/daily/2026/12/2026-12-05.md) | 5 | 230,780 |");
+  assert.match(html, /data-wiki-target="\/journal\/daily\/2026\/12\/2026-12-05.md">12월5일<\/a>/);
+  assert.match(html, /<td class="align-right">5<\/td><td class="align-right">230,780<\/td>/);
+});
+test("escaped and code span pipes do not split table cells", () => {
+  const tick = String.fromCharCode(96);
+  const html = renderMarkdown("| A | B |\n|---|---|\n| a\\|b | " + tick + "c|d" + tick + " |");
+  assert.match(html, /<td>a\|b<\/td><td><code>c\|d<\/code><\/td>/);
+});

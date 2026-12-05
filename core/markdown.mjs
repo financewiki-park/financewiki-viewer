@@ -110,7 +110,7 @@ export function renderInline(source) {
 }
 
 function isTableDivider(line) {
-  const cells = line.trim().replace(/^\||\|$/g, "").split("|");
+  const cells = tableCells(line);
   return cells.length > 0 && cells.every((cell) => /^\s*:?-+:?\s*$/.test(cell));
 }
 
@@ -130,7 +130,25 @@ function alignClass(alignment) {
 }
 
 function tableCells(line) {
-  return line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+  const source = line.trim().replace(/^\||\|$/g, "");
+  const cells = [];
+  let cell = "";
+  // Consume complete inline code spans and WikiLinks before treating pipes
+  // as column delimiters. Preserve escaped literal pipes as text.
+  const token = /(?:\x60+)(?:[\s\S]*?)(?:\x60+)|\[\[[^\]]+\]\]|\\\||\|/g;
+  let cursor = 0;
+  for (const match of source.matchAll(token)) {
+    cell += source.slice(cursor, match.index);
+    if (match[0] === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += match[0] === "\\|" ? "|" : match[0];
+    }
+    cursor = match.index + match[0].length;
+  }
+  cells.push((cell + source.slice(cursor)).trim());
+  return cells;
 }
 
 function stripFrontmatter(lines) {
@@ -304,7 +322,8 @@ function renderBlocks(markdown, usedIds) {
         for (let i = 0; i < rows.length; i += 1) rows[i] = [rows[i][1], rows[i][3]];
       }
       const compactExpense = headers.join("|") === "항목|금액(원)";
-      output.push(`<div class="table-scroll${compactExpense ? " expense-table" : ""}"><table><thead><tr>${headers.map((cell, cellIndex) => `<th${alignClass(alignments[cellIndex])}>${renderInline(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${headers.map((_, cellIndex) => `<td${alignClass(alignments[cellIndex])}>${renderInline(row[cellIndex] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      const dailyExpense = headers.join("|") === "날짜|건수|지출(원)" || headers.join("|") === "날짜|확인 거래 수|순지출(원)";
+      output.push(`<div class="table-scroll${compactExpense ? " expense-table" : dailyExpense ? " daily-expense-table" : ""}"><table><thead><tr>${headers.map((cell, cellIndex) => `<th${alignClass(alignments[cellIndex])}>${renderInline(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${headers.map((_, cellIndex) => `<td${alignClass(alignments[cellIndex])}>${renderInline(row[cellIndex] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
       continue;
     }
 
